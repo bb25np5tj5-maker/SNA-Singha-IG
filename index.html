@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Instagram Comment Network Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #08090e;
+  --surface: #0f1118;
+  --surface2: #161922;
+  --border: #1e2230;
+  --border2: #2a2f42;
+  --text: #c8cdd8;
+  --text2: #6b7280;
+  --accent1: #3b82f6;
+  --accent1bg: #1e3a5f18;
+  --accent2: #22c55e;
+  --accent2bg: #16533018;
+  --gold: #f59e0b;
+  --goldbg: #78350f22;
+  --goldborder: #f59e0b33;
+  --pink: #ec4899;
+  --red: #ef4444;
+  --font: 'IBM Plex Sans Thai', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; overflow:hidden; }
+body { font-family:var(--font); background:var(--bg); color:var(--text); }
+
+/* ── Layout ── */
+.app { display:grid; grid-template-rows:auto auto 1fr; height:100vh; }
+
+/* ── Header ── */
+.hdr { 
+  padding:14px 24px; 
+  background:var(--surface); 
+  border-bottom:1px solid var(--border); 
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  flex-wrap:wrap;
+}
+.hdr-left { display:flex; align-items:center; gap:12px; }
+.hdr-logo { width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,#3b82f6,#8b5cf6); display:grid; place-items:center; font-size:18px; }
+.hdr h1 { font-size:16px; font-weight:700; letter-spacing:-0.02em; }
+.hdr h1 span { color:var(--text2); font-weight:400; font-size:13px; margin-left:6px; }
+.hdr-right { display:flex; gap:8px; align-items:center; }
+.badge { font-family:var(--mono); font-size:11px; padding:4px 10px; border-radius:6px; border:1px solid; display:flex; align-items:center; gap:5px; }
+.badge::before { content:''; width:6px; height:6px; border-radius:50%; }
+.badge-b { border-color:#3b82f633; color:#60a5fa; background:#1e3a5f18; }
+.badge-b::before { background:#3b82f6; }
+.badge-g { border-color:#22c55e33; color:#4ade80; background:#16533018; }
+.badge-g::before { background:#22c55e; }
+.badge-o { border-color:var(--goldborder); color:#fbbf24; background:var(--goldbg); }
+.badge-o::before { background:var(--gold); box-shadow:0 0 6px var(--gold); }
+
+/* ── Stats ── */
+.stats { 
+  display:flex; padding:10px 24px; gap:1px; 
+  background:var(--surface); border-bottom:1px solid var(--border); 
+  overflow-x:auto;
+}
+.st { flex:1; min-width:100px; padding:10px 16px; text-align:center; background:var(--bg); }
+.st:first-child { border-radius:8px 0 0 8px; }
+.st:last-child { border-radius:0 8px 8px 0; }
+.st-n { font-family:var(--mono); font-size:20px; font-weight:700; }
+.st-l { font-size:10px; color:var(--text2); margin-top:2px; text-transform:uppercase; letter-spacing:0.08em; }
+
+/* ── Main ── */
+.main { display:flex; overflow:hidden; }
+
+/* ── Canvas ── */
+.canvas { flex:1; position:relative; background:var(--bg); }
+.canvas svg { display:block; width:100%; height:100%; }
+.canvas-info { 
+  position:absolute; bottom:16px; left:16px; 
+  font-size:11px; color:var(--text2); background:var(--surface); 
+  border:1px solid var(--border); border-radius:8px; padding:8px 12px;
+  pointer-events:none; line-height:1.7;
+}
+
+/* ── Panel ── */
+.panel { 
+  width:380px; background:var(--surface); border-left:1px solid var(--border); 
+  display:flex; flex-direction:column; 
+}
+.p-tabs { display:flex; border-bottom:1px solid var(--border); }
+.p-tab { 
+  flex:1; padding:11px; text-align:center; font-size:13px; font-weight:500;
+  color:var(--text2); cursor:pointer; border-bottom:2px solid transparent; 
+  transition:all .2s;
+}
+.p-tab:hover { color:var(--text); background:var(--surface2); }
+.p-tab.on { color:var(--gold); border-bottom-color:var(--gold); }
+.p-body { flex:1; overflow-y:auto; padding:16px; }
+
+/* ── Empty state ── */
+.empty { text-align:center; padding:60px 24px; }
+.empty-icon { font-size:40px; margin-bottom:12px; opacity:.5; }
+.empty p { font-size:13px; color:var(--text2); line-height:1.8; }
+
+/* ── User Card ── */
+.ucard { 
+  background:var(--bg); border:1px solid var(--goldborder); border-radius:12px; 
+  overflow:hidden; margin-bottom:16px; animation:fadeUp .3s ease;
+}
+@keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+.ucard-head { 
+  padding:14px 16px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:10px;
+}
+.ucard-av { 
+  width:32px; height:32px; border-radius:50%; background:var(--goldbg); 
+  border:2px solid var(--gold); display:grid; place-items:center; 
+  font-size:12px; font-weight:700; color:var(--gold); flex-shrink:0;
+}
+.ucard-name { font-family:var(--mono); font-size:14px; font-weight:600; color:var(--gold); }
+.ucard-body { padding:14px 16px; }
+.cmts-label { 
+  font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; 
+  margin-bottom:8px; display:flex; align-items:center; gap:6px;
+}
+.cmts-label::before { content:''; width:10px; height:2px; border-radius:1px; }
+.cmts-label.l1 { color:#60a5fa; }
+.cmts-label.l1::before { background:#3b82f6; }
+.cmts-label.l2 { color:#4ade80; }
+.cmts-label.l2::before { background:#22c55e; }
+.cmt { 
+  background:var(--surface2); border-radius:8px; padding:10px 12px; 
+  font-size:12px; line-height:1.7; color:var(--text); margin-bottom:6px;
+  border-left:3px solid;
+}
+.cmt.c1 { border-color:#3b82f6; }
+.cmt.c2 { border-color:#22c55e; }
+.cmts-section { margin-bottom:14px; }
+.cmts-section:last-child { margin-bottom:0; }
+
+/* ── User list ── */
+.ulist-item { 
+  display:flex; align-items:center; gap:10px; padding:10px 12px; 
+  border-radius:8px; cursor:pointer; border:1px solid transparent;
+  transition:all .15s; margin-bottom:4px;
+}
+.ulist-item:hover { background:var(--surface2); border-color:var(--border2); }
+.ulist-av { 
+  width:28px; height:28px; border-radius:50%; background:var(--goldbg); 
+  border:1.5px solid var(--goldborder); display:grid; place-items:center; 
+  font-size:10px; color:var(--gold); flex-shrink:0; font-weight:600;
+}
+.ulist-name { font-family:var(--mono); font-size:12px; color:var(--gold); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ulist-tag { font-family:var(--mono); font-size:10px; color:var(--text2); background:var(--bg); padding:2px 8px; border-radius:4px; flex-shrink:0; }
+
+/* ── Tooltip ── */
+.tip { 
+  position:absolute; pointer-events:none; opacity:0; transition:opacity .15s;
+  background:var(--surface2); border:1px solid var(--border2); border-radius:10px; 
+  padding:10px 14px; font-size:12px; z-index:99; box-shadow:0 8px 24px #00000066;
+  max-width:240px;
+}
+.tip strong { color:var(--gold); font-family:var(--mono); }
+.tip small { color:var(--text2); }
+
+/* ── Responsive ── */
+@media(max-width:800px) {
+  .main { flex-direction:column; }
+  .canvas { min-height:50vh; }
+  .panel { width:100%; border-left:none; border-top:1px solid var(--border); max-height:50vh; }
+  .hdr-right { display:none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-logo">📊</div>
+    <h1>IG Comment Network <span>Social Network Analysis</span></h1>
+  </div>
+  <div class="hdr-right">
+    <div class="badge badge-b">Post 1 only · 1,095</div>
+    <div class="badge badge-g">Post 2 only · 276</div>
+    <div class="badge badge-o">ทั้ง 2 โพสต์ · 60</div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="st"><div class="st-n" style="color:#60a5fa">1,568</div><div class="st-l">Comments @tae_bhurit</div></div>
+  <div class="st"><div class="st-n" style="color:#60a5fa">1,155</div><div class="st-l">Users P1</div></div>
+  <div class="st"><div class="st-n" style="color:#4ade80">509</div><div class="st-l">Comments @tp12toddpiti</div></div>
+  <div class="st"><div class="st-n" style="color:#4ade80">336</div><div class="st-l">Users P2</div></div>
+  <div class="st"><div class="st-n" style="color:#fbbf24">60</div><div class="st-l">Overlap Users</div></div>
+  <div class="st"><div class="st-n" style="color:#c084fc">1,431</div><div class="st-l">Total Unique</div></div>
+</div>
+
+<div class="main">
+  <div class="canvas" id="canvasWrap">
+    <svg id="svg"></svg>
+    <div class="tip" id="tip"></div>
+    <div class="canvas-info">
+      🖱️ ลาก = เลื่อนโหนด &nbsp;|&nbsp; Scroll = ซูม &nbsp;|&nbsp; คลิกกล่องสี่เหลี่ยม = เปิดโพสต์ IG &nbsp;|&nbsp; คลิกโหนดสีส้ม = ดูคอมเมนต์
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="p-tabs">
+      <div class="p-tab on" data-t="detail">💬 รายละเอียด</div>
+      <div class="p-tab" data-t="list">📋 รายชื่อ 60 คน</div>
+    </div>
+    <div class="p-body" id="panelBody">
+      <div class="empty">
+        <div class="empty-icon">🔗</div>
+        <p>คลิกที่ <b style="color:#fbbf24">โหนดสีส้ม</b> บนกราฟ<br>
+        เพื่อดูคอมเมนต์ของผู้ใช้ที่แสดงความคิดเห็น<br>ในทั้ง 2 โพสต์</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+/* ===== DATA ===== */
+const D={common_users:["_25.apr_","___nnnnnn3","_jurito_","aacchcchayangnaaaaaa","am3er.hit","bambie.111","bbluebare","boonme2024","bowiee231","bryan_kungg","buckbiw_akka","cchanthrecchaa104","cl_cherna","darling_2535","ddddreeeeryggvtui","earn.2415","eloiseeeeeseeeee","eurocake____1992","fatcat_deeppockets","fera.14164","fernrary_kansinee","giquitaaa","inmymemory2015","jimmies_17","jiranan894","jutamas_39","kannika.ui","khatieceleb","kikky_1012","kinmaijakitchen","kratae.911","krnt_bb","laongthong_thibthep","lisaa24578","lolutapol","looking_for_my_romeo","natthawut3421","nick_phakpoom","nisa_intira","nooknick198","numm9270","nunnarapatr","omgomgcats","paartii784","pingki_elkas","plot_sitta","pooky_zaa","poppyangelina8","ppreaww6163","praaniiaisying","sakol29","sheyuuxxi_165","shogun_hongtea","siriput_086","sqndyx_91","sripattanothai.w","tae_kmz88","tay_duangduen1568","tukshop233","wisra_nr"],
+cd:{
+"_25.apr_":{p1:["ทำไมไม่ลงนามลายเซ็นด้วยละคร้าบบ ปลอมเปลือกมาก ไล่ออกทิพย์จัดๆ ใครทำธุรการจะรู้ดีว่าต้องเซ็นลงนามด้วย 5555 แบบนี้ตีเก๊ครับ","@moo_ookbee หาแสงหรอ555","@___nnnnnn3 เอาแอคจริงมาดิ้ ไอ่ขี้กาก"],p2:["น่าผิดหวังชิบ","จริงทำบุญเอาหน้าลดภาษีทั้งนั้น","@___nnnnnn3 ติ่งหรอ"]},
+"___nnnnnn3":{p1:["เห็นด้วยค่ะ ใครทำอะไรไว้รับไปเลย ญาติ คนอื่นๆจะได้ไม่เดือดร้อนไปด้วย จบบบบบ","@thitioaddl.p เรื่องของคุณเถอะ ปากใครปากมัน","@tarjrwww ดีกว่าไม่ทำอะไรนะคะ แฟร์แล้วค่ะ คนทำผิดต้องรับผิดชอบ"],p2:["❤️❤️❤️","@putanat_37 ไปบอกแม่กับพี่ชายแท้ๆของเขาโน้น ไปบอกคนในครอบครัวเขาโน้นให้หาทางออกร่วมกัน ญาติก็คือญาติ","@bambie.111 ปัญหาเกิดขึ้นจากใคร ใครเป็นคนก่อ ญาติก็คือญาติ"]},
+"_jurito_":{p1:["การกระทำของคนเป็นแม่ ถือว่าสนับสนุนความรุนแรงในครอบครัวไหมคะ? ฝากพิจารณาด้วยค่ะ"],p2:["@nui_bhirombhakdi ตอนนี้กรรมดีที่ทรายได้ทำ กำลังทำงานแล้วนะคะ คนไทยทั้งประเทศซัพพอร์ตทรายค่ะ"]},
+"aacchcchayangnaaaaaa":{p1:["อาจจะรอเรื่องเงียบ แล้วค่อยให้ Come back หรือเปล่า แต่ตอนนี้ขอพักสิงห์ก่อน"],p2:["@np236147 แต่เห็นมีคนบอก โพสต์แซะ แล้วก็ลบไปหรอ","@butsarin3577 มาช่วยกัน ทำให้เขารู้ว่าเสียงของพวกเรามีความหมาย"]},
+"am3er.hit":{p1:["เสียดายดันตุนน้ำไว้เยอะ ตอนช่วงสงคราม"],p2:["เฉยเมย😢"]},
+"bambie.111":{p1:["คนในสังคมรักทราย แม่น่าจะเลือกทราย มากกว่าพายนะ แม่คิดผิด ทรายทั้งเก่ง ทั้งทัศนคติดี ประชาชนรัก โง่นะแม่","ใช่","@dfpoundd หากินกับสังคม ถ้าไม่แคร์สังคม ก็อยู่ยากนะ"],p2:["คุณต๊อดคุณสันติ น่าจะช่วยหลานหน่อย อย่างน้อยไปบอกให้แม่เขาถอนฟ้องเรื่องบ้านหัวหินเถอะ","คุณต๊อดเป็นคนดีติดตามมานานแล้วค่ะ พี่ช่วยเมตตาหลานทรายหน่อยได้มั้ย 🙏","@inmymemory2015 นามสกุล ภิรมย์ภักดี เหมือนกันก็ญาติพี่น้องกันหมด"]},
+"bbluebare":{p1:["@fortunedietdiary ในรายการโหนมะวาน ทรายพุดว่าเคยบอกลุงสันติกับพี่ต๊อดไปแล้วแต่ก็เงียบกริบ","@thitioaddl.p ไม่กระเทือนหรอกแค่ระแคะระคายนิดหน่อยไม่นานก็เหมือนเดิม","@aiwchao โอ้ยบริษัทเขามีธรรมมาภิบาลจะตาย เขาไม่ทำแบบหล่อนว่าหรอกจ้าาาา"],p2:["แยกแยะหน่อยอิควายนี่พื่นที่ส่วนตัวเขา","@ikekung146 หน้ากูเหมือนแม่มึงหรอถึงมาว่าควายอ่ะ ห๊ะ"]},
+"boonme2024":{p1:["ในวันที่ทรายต้องการความสนับสนุน ช้างยืนมือเข้าช่วยเหลือ ดีใจกับช้างด้วยนะคะ","@inmymemory2015 รู้ดีจริงๆ คุณตาเขาให้เงินปันผลลูกหลานทุกคน แต่เขาโดนริบไป"],p2:["นี่แหละ ความจริงของชีวิตที่บางครั้ง คนที่สนับสนุนเรา คือคนอื่น ที่ไม่ใช่คนใกล้ตัว","ดีใจจังช้างฟันหมื่นกว่าล้าน ชั่วข้ามคืน #ไม่สนับสนุนการล่วงละเมิดทางเพศ"]},
+"bowiee231":{p1:["เป็นแถลงการณ์ที่ตลกมาก ก่อนหน้านี้ ทรายขอความช่วยเหลือจากสมาชิกในครอบครัว แต่ไม่มีใครช่วยเลย","บ๊ายบาย สิงห์ 🙌","จะเยียวยาคุณทรายอย่างไร นี่คือสิ่งที่พวกเราอยากรู้"],p2:["@bambie.111 ที่เห็นเขาบริจาคเงินทำบุญเพราะมันเอามาลดหย่อนภาษีได้","ใจดำฉิบหาย","@___nnnnnn3 เสร่อทุกที่ตั้งแต่เมื่อคืนละแดกข้าวแดกปลาบ้าง"]},
+"bryan_kungg":{p1:["คืนสมบัติของเขาที่เขาควรจะได้รับ คืนความยุติธรรมให้คุณทราย","เยียวยาจิตใจเหยื่อ คืนความยุติธรรมให้เขา","ไม่ว่าพวกคุณจะรวยแค่ไหนก็ไม่สามารถปิดแผ่นฟ้าด้วยฝ่ามือ"],p2:["ตอนนี้ 28,000 ล้านบาทแล้ว ทรายเป็นเพชรเม็ดงามที่สิงห์มองข้าม","@jimmies_17 Not all mothers are MOTHERS"]},
+"buckbiw_akka":{p1:["มีพนักงานหญิงผมบ๊อบบริษัทบุญรอด ได้คอมเม้นในเฟสบุ๊คกล่าวหาว่าคุณทรายป่วยและคอมเม้นรุนแรงมาก","@ppreaww6163 อยู่ใต้โพสต์โฉนดที่ดินค่ะ แต่คุณมายด์ลบไปแล้ว"],p2:["คุณต๊อดคะ มีพนักงานหญิงผมบ็อบบริษัทบุญรอด ได้คอมเม้นในเฟสบุ้คกล่าวหาว่าคุณทรายป่วย คุณต๊อดมีความคิดเห็นหรือจัดการกับเรื่องนี้ยังไงบ้างคะ"]},
+"cchanthrecchaa104":{p1:["คืนเงินปันผลของทราย","คืนเงินปันผลของทราย คืนทุกอย่างที่เป็นของเขา","@gunlacha_rv.39 ช้างฟันไปแล้ว หมื่นกว่าล้านหวานเจี๊ยบชั่วข้ามคืน"],p2:["@tassakhonwila มันไม่ใช่แค่รู้เห็นตามสื่ออย่างเดียว ถ้ามันไม่จริงก็ไม่เป็นข่าว","@___nnnnnn3 แบบนี้เรียกว่าช่วยเหรอ เขาเรียกว่าบอกปัดปัญหา","กรี๊ดดดด ตอนนี้ช้างฟัน 28,000 ล้าน แล้ว"]},
+"cl_cherna":{p1:["ลายเซ็นMDไม่มีเนาะ ลายเซ็นหลานรักยังกะไข่… ข้อความก็แค่ชั่วคราวไม่ใช่ลาออก"],p2:["คุณทรายอยู่ในบ้านทรายทองจริงๆ 😢"]},
+"darling_2535":{p1:["ไม่สงสารคุณทรายเหรอคะ ทำไมไม่ช่วยคุณทราย😢","@bhomura เปลี่ยนเป็นคริสตัลกับช้างอร่อยนะคะ"],p2:["น้ำดื่มอร่อยมากค่ะ คริสตัล&ช้าง ซื้อยกแพ็ก ❤️"]},
+"ddddreeeeryggvtui":{p1:["👏👏👏👏👏👏👏❤️"],p2:["❤️❤️❤️❤️❤️❤️"]},
+"earn.2415":{p1:["คุณแม่ทำให้ญาติๆเดือดร้อนหมดแล้ว 😂😂😂😂"],p2:["จะเดือดทะลุปรอทขนาดไหนถ้าช้างคว้าคุณทรายไปเป็นพรีเซ็นเตอร์ 😂"]},
+"eloiseeeeeseeeee":{p1:["ขอให้คุณตัดสินใจโดยรอบคอบ🙏"],p2:["มันดีที่ทั้งคู่ประครองกันมา มันไม่ง่ายเลยกับความสัมพันธ์ระยะยาวแบบนี้🤍"]},
+"eurocake____1992":{p1:["ช้าไปค่ะ เรื่องเกิดมากี่ปีแล้วพึ่งมารู้สึกตัว"],p2:["สร้างภาพลักษณ์ทุกอย่างไว้ดี แต่ปล่อยผ่านเรื่องคนในครอบครัว น่าผิดหวัง"]},
+"fatcat_deeppockets":{p1:["เรื่องฟ้องร้องอย่างไม่เป็นธรรมของแม่ด้วยนะคะ อย่าลืม","แหม ตดหมายลาออก ยังต้องพิสูจน์อีกนะ🙄","จดหมายทางการ CEO ไม่เซ็นเหรอคะ หรือจะอ้างภายหลังได้ว่าไม่ใช่ของจริง"],p2:["สิงห์อาสา หยุดทำก่อนนะ อย่าเพิ่งอาสากับคนนอกเลย อาสาคนในครอบครัวก่อนค่ะ","@bbluebare อุ้ย แรงจัง แต่ก็ขอบคุณที่สละเวลามาอ่านนะคะ"]},
+"fera.14164":{p1:["❌😡❌😡🐊🐊🐊🐊🤬😡🤬😡"],p2:["🐊🖕🏻🏴‍☠️🤮🤬🤮🤬🤬🤮🇹🇭😡"]},
+"fernrary_kansinee":{p1:["สั่งปลด สั่งพัก หรือเค้าลาออกเองคะ ขอเห็นการกระทำที่รับผิดชอบชัดเจนต่อเหยื่อ"],p2:["เราเปลี่ยนมากินน้ำสิงห์ เบียร์สิงห์เพราะคุณต๊อด แต่โคตรผิดหวังเพราะศรัทธาที่ให้กับแบรนด์นี้มันพังตรงหน้า"]},
+"giquitaaa":{p1:["กระทบกับธุรกิจเลยออกมาแถลง ที่บ้านสั่งน้ำสิงห์ตลอดแต่ตอนนี้ไม่กินอีกต่อไปจนกว่าทรายจะได้รับความยุติธรรม!","ออกตอนนี้ก็ไม่ทันแล้ว มันเสียความรู้สึกไปแล้ว ช้าเกิน","ถ้าเราซื้อสินค้าสิงห์=เราเอาเงินให้แม่ทราย เพราะทรายไม่ได้สักบาท!"],p2:["@aacchcchayangnaaaaaa นี่บอกครอบครัวเลยห้ามสนับสนุน ปกติซื้อน้ำสิงห์เป็นแพคเข้าบ้านตลอด พอกันที","@___nnnnnn3 เอ่อ ช่วยโดยบอกให้ไปขอโทษแม่มันแปลกๆนะ"]},
+"inmymemory2015":{p1:["ทำถูกแล้วค่ะคุณเต้ ทำไปตามขั้นตอนทางกฏหมายดีที่สุด เชื่อว่าสายคุณเต้คุณต๊อดคุณสันติ เป็นคนดี ❤️","@tarjrwww เพราะคุณเต้ คุณต๊อด คุณสันติเค้าคนละบ้านคนละสาย แค่นามสกุลเดียวกัน"],p2:["@bambie.111 คุณอย่าเดาเองดีกว่ารู้ได้ยังไงว่าเค้าไม่พูด","หลักฐานอะไรเค้าก็ไม่ได้ผิด คนทำผิดคือพาย บ้านต๊อดเค้าคนละสาย"]},
+"jimmies_17":{p1:["อย่าคิดฟ้องทราย ใดๆเด็ดขาด แล้วแม่จีรานุช ควรถอนฟ้องเรื่องบ้านหัวหิน","บ้านหัวหิน ก็ฟ้องจะเอาคืน เงินกงสี ก็ตัดไม่ให้ทราย บีบทุกทิศทุกทาง"],p2:["สิงห์อาสา ช่วยสังคม อย่าลืม ช่วยญาติตัวเองด้วยค่ะ","บ้านหัวหิน ก็ฟ้องจะเอาคืน เงินกงสี ก็ตัดไม่ให้ทราย บีบทุกทิศทุกทาง"]},
+"jiranan894":{p1:["แล้วจะเยียวยาเหยื่อยังไง","ธุรกิจของตระกูลสิงห์เป็นระบบกงสี ทรายเป็นหนึ่งในทายาทตระกูลสิงห์แล้วทำไมเขาไม่ได้เงินปันผล","คืนที่ดินที่เป็นชื่อของเขา คืนความยุติธรรมและรักษาบาดแผลในใจเขา"],p2:["แนะนำให้เปลี่ยนสโลแกนสิงห์คะเป็น อยู่ที่ไหนก็ไม่ทุกข์ใจเท่าบ้านเรา 555","ทรายเขาเป็นคนมีความสามารถมาก"]},
+"jutamas_39":{p1:["ถ้าวันนั้นทุกคนช่วยทราบและช่วยหาทางออกที่เป็นธรรมให้เขาเรื่องคงไม่มาถึงวันนี่"],p2:["เหอะๆๆๆ ดีนะไม่เคยซื้ออะไรในเครือครอบครัวนี้เลย ไม่คาดหวังยังผิดหวัง😂"]},
+"kannika.ui":{p1:["แฟนคลับทราย เยอะ มาก ภาพลักษณ์เป็น นักอนุรักษ์สิ่งแวดล้อม เป็นหน้าเป็นตาให้กับ ตระกูล ประชาชนรัก","@chanapha_preaw เก่ง นิสัยดี ทัศนคติความคิดดี เหมาะแก่การเป็นผู้บริหาร"],p2:["@np236147 ไม่มีใครว่าคุณต๊อดเลยจ้า มีแต่คนเขาอยากให้คุณต๊อดไปช่วยคุณทราย","แฟนคลับทรายเยอะมากนะ ถ้าคุณต๊อตช่วยทราย ดิชั้นจะสนับสนุนสิงห์ซื้อสินค้าทุกตัว.🙏"]},
+"khatieceleb":{p1:["เป็นกำลังใจให้คุณเต้นะคะ ❤️❤️❤️👏👏👏"],p2:["❤️❤️😍"]},
+"kikky_1012":{p1:["@tarjrwww นั่นสิคะ ทำไมไม่ take action ตั้งแต่ตอนนั้น"],p2:["@meenameenzx_ เป็นถึงผู้บริหารองค์กร แต่โพสแบบนี้ น่าผิดหวังจริงค่ะ"]},
+"kinmaijakitchen":{p1:["@tae_bhurit อยากให้คุณแม่ถอนฟ้องคุณทรายด้วยค่ะ","@tae_bhurit ขอบคุณนะคะคุณเต้ที่ไม่ปล่อยผ่าน"],p2:["❤️❤️❤️❤️"]},
+"kratae.911":{p1:["@thitioaddl.p +","@grumgrimm จริงกังวลใจมาก","ใช่ ต้องจ้องตากันดูต่อยาวยาว"],p2:["ป่วยที่ว่าทรายคือเพราะแค่ ทรายเป็น LGBTQ ใช่ไหมคะ"]},
+"krnt_bb":{p1:["สนับสนุน ช้างและกลุ่มที่ออกมาซัพพอรต์ คุณทราย ตั้งแต่แรกๆ คุณทรายจะไม่โดดเดี่ยวแน่นอน"],p2:["เป็นแค่เสียงเล็กๆ แต่เลิกสนับสนุน ทุกโปรดักส์ ในเครือนี้แล้วค่ะ ผิดหวัง จากใจเลย 🙏🏻"]},
+"laongthong_thibthep":{p1:["ถ้าทรายไม่พยุงตัวเองไม่เข้มแข็งพอที่จะออกมาพูดเรื่องนี้ พวกคุณจะออกมาช่วยเหลือไหม?"],p2:["เราควรภูมิใจที่คนมาขอความช่วยเหลือ แปลว่าเขาไว้ใจคุณ นี่คือหลานแท้ๆ"]},
+"lisaa24578":{p1:["จะเยียวยาบาดแผลทรายอย่างไร อย่าแก้ปัญหาที่ปลายเหตุ","ห่วงแต่ภาพลักษณ์ แล้วมีใครสนใจความรู้สึกเหยื่อมั้ย"],p2:["โคตรจะเริ่ด ทายาทสิงห์ รุ่นที่ 4 แต่ไปของบทำมูลนิธิกับช้าง #สิงห์มันขมอ่ะแม่","@___nnnnnn3 เขาก็ไม่บอกนะว่าคุณต๊อดทำ เขาบอกว่าเขาขอความช่วยเหลือ"]},
+"lolutapol":{p1:["@thitioaddl.p จริง","+1"],p2:["@putanat_37 กี่โมง"]},
+"looking_for_my_romeo":{p1:["\"เราต่อต้านและไม่สนับสนุนการใช้ความรุนแรงในครอบครัวทุกรูปแบบ...\" แต่ลูกพี่ลูกน้องคุณโดนล่วงละเมิดตอน10ขวบไม่มีคนในตระกูลคุณออกมาช่วยเหลือเลย"],p2:["ถ้าทำบุญกับวัด ทำบุญบริจาคการกุศลให้มูลนิธิต่างๆ แต่ไม่ช่วยคนในครอบครัวตัวเอง อันนี้สังคมผิดหวังนะคะ"]},
+"natthawut3421":{p1:["ในวันที่เหยื่อได้รับความเดือดร้อนคนในตระกูลไม่มีใครยื่นมือเข้ามาช่วยเหลือ","เงินปันผลทราย อยู่ที่ไหน อยู่กับใคร เอามาคืนด้วย อย่าอมเงินเด็ก"],p2:["@tukshop233 เข้าไปดูเเล้วช็อคมั้ย 😂"]},
+"nick_phakpoom":{p1:["@thitioaddl.p เขาก็ไม่ได้บังคับหนิ555","เมื่อก่อนกินสิงห์ทุกอย่าง ตอนนี้ก็ยังกินและกินตลอดไป อุดหนุนตลอดไปครับ 💛💛💛"],p2:["น่ารักมากกกกก😍"]},
+"nisa_intira":{p1:["ปัญผลรายปีของทราย ทำไมถึงยกเลิกให้เค้าล่ะ"],p2:["@bbluebare นิสัยต่ำจัง ด่าคนอื่นไปทั่ว","@___nnnnnn3 ก็ทรายขอความช่วยเหลือ ทำไมไม่ช่วยล่ะ"]},
+"nooknick198":{p1:["ทรายเค้าต้องการให้มีการเจรจา จริงๆก็อยากให้จบลงด้วยดีนั่นแหละ ควรถอนฟ้องทรายทั้งหมด เยียวยาในส่วนที่ทรายควรได้"],p2:["@bambie.111 ใจเย็นจ้า เราก็fcคุณทรายนะแต่เข้าใจว่าเค้าเป็นญาติคนละสายกัน"]},
+"numm9270":{p1:["วันที่เหยื่อขอความช่วยเหลือทำไทเพิกเฉย แล้ววันนี้บอกต่อต้านความรุนเเรงในครอบครัวทุกรูปแบบ น้ำลาย","ทรายบอกในโหนไม่เคยมาขอสิงห์ หาเองจาก cp และ ช้าง","คุณทรายจะได้รับความยุติธรรมมั้ย คืนของเขา ที่เขาควรจะได้รับ"],p2:["@___nnnnnn3 เอ้าต้องขอหลักฐานจากเธอสิ ก็เธอพูดเองเขาคงช่วยเเหละช่วยเท่าที่ทำได้","@___nnnnnn3 เขาก็ไม่ได้บอกว่าคุณต๊อดทำ เขาแค่ขอความช่วยเหลือ"]},
+"nunnarapatr":{p1:["ถ้าไม่พลังโซเชียล ทรายคงไม่ได้รับความยุติธรรม อยากให้ทรายอยู่ฝ่าย CSR"],p2:["จากน้ำ , เบียร์ โซดาหรือผลิตภัณฑ์ของสิงห์ ขออหมดใจไปแบรนด์คริสตัล #ผิดหวังมากๆ"]},
+"omgomgcats":{p1:["เป็นการแสดงความรับผิดชอบเพื่อรักษาภาพลักษณ์องค์กรที่ออกตัวได้ช้ามากจนประชาชนเลิกกินเบียร์นี้"],p2:["อาสาสร้างภาพลักษณ์ แต่เพียงอย่างเดียว Sexual abuse ของลูกหลานในครอบครัวมีแต่เปลือกไหมครับ"]},
+"paartii784":{p1:["พลังสิงห์❌ พลังโซเชียล✅","@a_rainbowb ก็จริง อร่อยจริงนี่ก็กินแต่สิงห์ แต่ต่อจากนี้คงต้องกินยี่ห้ออื่นค่ะ!"],p2:["❌❌เรียบร้อยฮ่ะ❌❌ คงต้องเลิกสนับสนุนสินค้าทุกอย่างในเครือค่ะ🚫❌"]},
+"pingki_elkas":{p1:["หากเรารับผลจากสิ่งที่ทำไปแล้ว ก็สร้างเหตุใหม่ให้ดีขึ้นค่ะ ❤️❤️ สิงห์สนับสนุนน้องทรายมาตลอด"],p2:["ไม่กินสิงห์ เลิกสิงห์ ต่อไปจะกินแต่ ลีโอ กับ เพอร่า 🤭"]},
+"plot_sitta":{p1:["มาช้ามากๆๆๆๆๆๆ"],p2:["❤️❤️❤️❤️"]},
+"pooky_zaa":{p1:["ห่วงแต่ชื่อเสียงของวงตระกูล จนลืมค่าของความเป็นคน"],p2:["@kimchi_mysphynx ไม่ช่วยแถมยังโพสต์แซะ ป่วยก็ไปหาหมอ แบบนี้เนี่ยหรอ"]},
+"poppyangelina8":{p1:["จุดยืนไม่มีลายเซ็น👏👏👏","มีนา ด้วย ต้องติดคุก"],p2:["ยอดขาย ตก มากเลย เหตุเพระ แม่ทราย กับพาย และ มีนา"]},
+"ppreaww6163":{p1:["@buckbiw_akka ไปหาในไอจีคุณมายด์ดู แต่ไม่เจอเม้นที่ว่าเลยค่ะ"],p2:["คุณต๊อดอาจมีเหตุผลที่ไม่สามารถออกตัวออกหน้าช่วยปกป้องคุณทรายได้ แต่ลึกๆแล้วยังเชื่อว่าคุณต๊อดคงไม่ใช่คนที่จะฟ้องคุณทราย"]},
+"praaniiaisying":{p1:["น้องทรายได้รับการสนับสนุนจากช้าง และ cp 🙏👏"],p2:["ทำไมคุณถึงไม่ช่วยน้องทราย"]},
+"sakol29":{p1:["❤️❤️❤️"],p2:["❤️❤️❤️"]},
+"sheyuuxxi_165":{p1:["Social movements #เซฟทรายสมุทร"],p2:["😍😍😍😍😍😍"]},
+"shogun_hongtea":{p1:["❤️"],p2:["🎅🏻🎅🏻🎅🏻🎅🏻🎅🏻"]},
+"siriput_086":{p1:["จุดยืนปณิธานที่ว่า เคยได้เอามาบังคับใช้จริงมั้ย กรณีทรายร้องขอความช่วยเหลือ"],p2:["เห็นเล่นพระ คิดว่าเป็น พ่อพระ ที่มีพรหมวิหาร 4 เมตตา กรุณา มุทิตา อุเบกขา"]},
+"sqndyx_91":{p1:["หวังว่าทางครอบครัวจะไม่ทอดทิ้งคุณทรายเหมือนที่ผ่านมานะคะ 🙏"],p2:["ไม่น่าเชื่อว่าจะปล่อยให้ญาติแท้ๆ ที่เขาไม่มีที่จะไปไร้บ้าน มาขอความช่วยเหลือทำไมใจดำจังคะ"]},
+"sripattanothai.w":{p1:["เปลี่ยนไปกินคริสตัลละ"],p2:["@meenameenzx_ ผิดหวังมากค่ะ เราเลิกติดตามเลย","จากสิงห์ ตอนนี้เราเปลี่ยนมาดื่มคริสตัลแล้วค่ะ"]},
+"tae_kmz88":{p1:["nan"],p2:["สิงห์อาสาช่วยคนอื่น แต่เมินคนในครอบครัว เยี่ยม"]},
+"tay_duangduen1568":{p1:["👏❤️❤️❤️🙏🏻"],p2:["ต้องฟังเสียงบ่นพี่ต๊อดไปตลอดชีวิตนะคะ #คู่สร้างคู่สม 🔥❤️"]},
+"tukshop233":{p1:["บุญรอดจะรอดมั้ยน๊าาา สั่งเบียร์🐘แป๊บบ","แม่ ไปมุดอยู่ไหนล่ะ"],p2:["เข้ามาชวน ไปดูโหนกระแส ค่ะ"]},
+"wisra_nr":{p1:["ถ้าไม่เพิกเฉยแต่แรก เรื่องคงไม่บานปลายใหญ่โต","@yyok_v แต่มันก็ช้าและสายไปมากแล้วกับบาดแผลทางจิตใจคน"],p2:["❤️❤️"]}
+}};
+
+/* ===== PANEL ===== */
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const pb=document.getElementById('panelBody');
+
+function showDetail(u){
+  const d=D.cd[u]; if(!d)return;
+  let h=`<div class="ucard"><div class="ucard-head"><div class="ucard-av">${u[0].toUpperCase()}</div><div class="ucard-name">@${u}</div></div><div class="ucard-body">`;
+  h+=`<div class="cmts-section"><div class="cmts-label l1">โพสต์ @tae_bhurit — DYhGyxBkWrG (${d.p1.length} ข้อความ)</div>`;
+  d.p1.forEach(c=>{h+=`<div class="cmt c1">${esc(c)}</div>`});
+  h+=`</div><div class="cmts-section"><div class="cmts-label l2">โพสต์ @tp12toddpiti — DYTwFEbpLUP (${d.p2.length} ข้อความ)</div>`;
+  d.p2.forEach(c=>{h+=`<div class="cmt c2">${esc(c)}</div>`});
+  h+=`</div></div></div>`;
+  pb.innerHTML=h;
+  document.querySelectorAll('.p-tab').forEach(t=>t.classList.toggle('on',t.dataset.t==='detail'));
+}
+
+function showList(){
+  let h=`<div style="font-size:12px;color:var(--text2);margin-bottom:12px">60 ผู้ใช้ที่คอมเมนต์ในทั้ง 2 โพสต์ — คลิกเพื่อดูคอมเมนต์</div>`;
+  D.common_users.forEach(u=>{
+    const d=D.cd[u];
+    h+=`<div class="ulist-item" onclick="showDetail('${u}');highlightNode('${u}')"><div class="ulist-av">${u[0].toUpperCase()}</div><div class="ulist-name">@${u}</div><div class="ulist-tag">P1:${d.p1.length} P2:${d.p2.length}</div></div>`;
+  });
+  pb.innerHTML=h;
+}
+
+document.querySelectorAll('.p-tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.p-tab').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on');
+  if(t.dataset.t==='list') showList(); 
+  else pb.innerHTML=`<div class="empty"><div class="empty-icon">🔗</div><p>คลิกที่ <b style="color:#fbbf24">โหนดสีส้ม</b> บนกราฟ<br>เพื่อดูคอมเมนต์ของผู้ใช้ที่แสดงความคิดเห็น<br>ในทั้ง 2 โพสต์</p></div>`;
+}));
+
+/* ===== D3 GRAPH ===== */
+const wrap=document.getElementById('canvasWrap');
+const svg=d3.select('#svg');
+const g=svg.append('g');
+
+const nodes=[
+  {id:'post1',type:'post',label:'@tae_bhurit',sub:'DYhGyxBkWrG',n:1568,u:1155,url:'https://www.instagram.com/p/DYhGyxBkWrG',profile:'https://www.instagram.com/tae_bhurit/'},
+  {id:'post2',type:'post',label:'@tp12toddpiti',sub:'DYTwFEbpLUP',n:509,u:336,url:'https://www.instagram.com/p/DYTwFEbpLUP/',profile:'https://www.instagram.com/tp12toddpiti/'},
+  {id:'agg1',type:'agg',label:'1,095',sub:'เฉพาะ P1',color:'#3b82f6'},
+  {id:'agg2',type:'agg',label:'276',sub:'เฉพาะ P2',color:'#22c55e'},
+];
+D.common_users.forEach(u=>nodes.push({id:u,type:'both'}));
+
+const links=[];
+links.push({source:'post1',target:'agg1',t:'a'},{source:'post2',target:'agg2',t:'a'});
+D.common_users.forEach(u=>{
+  links.push({source:'post1',target:u,t:'b'},{source:'post2',target:u,t:'b'});
+});
+
+const W=()=>wrap.clientWidth, H=()=>wrap.clientHeight;
+
+const sim=d3.forceSimulation(nodes)
+  .force('link',d3.forceLink(links).id(d=>d.id).distance(d=>d.t==='a'?200:150).strength(d=>d.t==='a'?.8:.3))
+  .force('charge',d3.forceManyBody().strength(d=>d.type==='post'?-1200:d.type==='agg'?-500:-180))
+  .force('center',d3.forceCenter(W()/2,H()/2))
+  .force('collision',d3.forceCollide(d=>d.type==='post'?90:d.type==='agg'?55:28))
+  .force('x',d3.forceX(d=>{
+    if(d.id==='post1')return W()*.28;if(d.id==='post2')return W()*.72;
+    if(d.id==='agg1')return W()*.1;if(d.id==='agg2')return W()*.9;return W()*.5;
+  }).strength(d=>['post1','post2','agg1','agg2'].includes(d.id)?.4:.03))
+  .force('y',d3.forceY(H()/2).strength(.04));
+
+// Gradient defs
+const defs=svg.append('defs');
+const glow=defs.append('filter').attr('id','glow');
+glow.append('feGaussianBlur').attr('stdDeviation','3').attr('result','blur');
+glow.append('feMerge').selectAll('feMergeNode').data(['blur','SourceGraphic']).enter().append('feMergeNode').attr('in',d=>d);
+
+// Links
+const linkEl=g.append('g').selectAll('line').data(links).enter().append('line')
+  .attr('stroke',d=>d.t==='a'?(d.source==='post1'||d.source.id==='post1'?'#3b82f620':'#22c55e20'):'#f59e0b15')
+  .attr('stroke-width',d=>d.t==='a'?2:.8);
+
+// Node groups
+const nodeEl=g.append('g').selectAll('g').data(nodes).enter().append('g')
+  .call(d3.drag()
+    .on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y})
+    .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y})
+    .on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null})
+  );
+
+// Draw nodes
+nodeEl.each(function(d){
+  const s=d3.select(this);
+  if(d.type==='post'){
+    const c=d.id==='post1'?'#3b82f6':'#22c55e';
+    const bg=d.id==='post1'?'#0c1929':'#0a1f14';
+    // Clickable box → open IG post
+    s.attr('cursor','pointer');
+    s.append('rect').attr('x',-80).attr('y',-50).attr('width',160).attr('height',100)
+      .attr('rx',16).attr('fill',bg).attr('stroke',c).attr('stroke-width',2);
+    // Instagram icon + username (clickable → profile)
+    s.append('text').attr('y',-28).attr('text-anchor','middle').attr('font-size',11)
+      .attr('fill',c).attr('font-weight',700).attr('font-family','var(--mono)').text(d.label);
+    // Post ID
+    s.append('text').attr('y',-10).attr('text-anchor','middle').attr('font-size',9)
+      .attr('fill','#4b5563').attr('font-family','var(--mono)').text(d.sub);
+    // Divider line
+    s.append('line').attr('x1',-60).attr('y1',-2).attr('x2',60).attr('y2',-2)
+      .attr('stroke',c+'33').attr('stroke-width',1);
+    s.append('text').attr('y',12).attr('text-anchor','middle').attr('font-size',11)
+      .attr('fill','#9ca3af').text(`${d.n.toLocaleString()} comments`);
+    s.append('text').attr('y',28).attr('text-anchor','middle').attr('font-size',10)
+      .attr('fill','#6b7280').text(`${d.u.toLocaleString()} users`);
+    // "View post →" label
+    s.append('text').attr('y',44).attr('text-anchor','middle').attr('font-size',9)
+      .attr('fill',c).attr('font-style','italic').text('คลิกเพื่อดูโพสต์ →');
+    // Click whole node → open post URL
+    s.on('click',(e,nd)=>{
+      if(e.defaultPrevented)return;
+      window.open(nd.url,'_blank');
+    });
+  } else if(d.type==='agg'){
+    s.append('circle').attr('r',48).attr('fill',d.color+'08').attr('stroke',d.color+'44').attr('stroke-width',1.5).attr('stroke-dasharray','5,4');
+    s.append('text').attr('y',-6).attr('text-anchor','middle').attr('font-size',20).attr('font-weight',700).attr('fill',d.color).attr('font-family','var(--mono)').text(d.label);
+    s.append('text').attr('y',14).attr('text-anchor','middle').attr('font-size',10).attr('fill','#6b7280').text(d.sub);
+  } else {
+    s.attr('cursor','pointer');
+    s.append('circle').attr('r',16).attr('fill','#1a1206').attr('stroke','#f59e0b').attr('stroke-width',1.5).attr('filter','url(#glow)');
+    const name=d.id.length>9?d.id.slice(0,9)+'…':d.id;
+    s.append('text').attr('y',1).attr('text-anchor','middle').attr('dominant-baseline','middle')
+      .attr('font-size',7).attr('fill','#fbbf24').attr('font-family','var(--mono)').text(name);
+    s.on('click',(e,nd)=>{e.stopPropagation();showDetail(nd.id);highlightNode(nd.id);
+      document.querySelectorAll('.p-tab').forEach(t=>t.classList.toggle('on',t.dataset.t==='detail'));
+    });
+  }
+});
+
+// Tooltip
+const tip=document.getElementById('tip');
+nodeEl.filter(d=>d.type==='both')
+  .on('mouseover',(e,d)=>{
+    const info=D.cd[d.id];
+    tip.innerHTML=`<strong>@${d.id}</strong><br>โพสต์ 1: ${info.p1.length} ข้อความ<br>โพสต์ 2: ${info.p2.length} ข้อความ<br><small>คลิกเพื่อดูรายละเอียด</small>`;
+    tip.style.opacity=1;
+  })
+  .on('mousemove',e=>{
+    const r=wrap.getBoundingClientRect();
+    tip.style.left=(e.clientX-r.left+14)+'px';
+    tip.style.top=(e.clientY-r.top-50)+'px';
+  })
+  .on('mouseleave',()=>{tip.style.opacity=0});
+
+function highlightNode(id){
+  nodeEl.filter(d=>d.type==='both').each(function(d){
+    const c=d3.select(this).select('circle');
+    if(d.id===id){c.attr('stroke','#fff').attr('stroke-width',2.5).attr('r',20)}
+    else{c.attr('stroke','#f59e0b').attr('stroke-width',1.5).attr('r',16)}
+  });
+  linkEl.attr('stroke',function(l){
+    const s=typeof l.source==='object'?l.source.id:l.source;
+    const t=typeof l.target==='object'?l.target.id:l.target;
+    if(t===id||s===id) return '#f59e0b66';
+    if(l.t==='a') return s==='post1'?'#3b82f620':'#22c55e20';
+    return '#f59e0b15';
+  }).attr('stroke-width',function(l){
+    const s=typeof l.source==='object'?l.source.id:l.source;
+    const t=typeof l.target==='object'?l.target.id:l.target;
+    if(t===id||s===id) return 2;
+    return l.t==='a'?2:.8;
+  });
+}
+
+svg.on('click',()=>{
+  nodeEl.filter(d=>d.type==='both').each(function(){d3.select(this).select('circle').attr('stroke','#f59e0b').attr('stroke-width',1.5).attr('r',16)});
+  linkEl.attr('stroke',d=>d.t==='a'?((typeof d.source==='object'?d.source.id:d.source)==='post1'?'#3b82f620':'#22c55e20'):'#f59e0b15')
+    .attr('stroke-width',d=>d.t==='a'?2:.8);
+});
+
+// Zoom
+svg.call(d3.zoom().scaleExtent([.2,4]).on('zoom',e=>g.attr('transform',e.transform)));
+
+sim.on('tick',()=>{
+  linkEl.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  nodeEl.attr('transform',d=>`translate(${d.x},${d.y})`);
+});
+
+window.addEventListener('resize',()=>{
+  sim.force('center',d3.forceCenter(W()/2,H()/2));
+  sim.alpha(.3).restart();
+});
+</script>
+</body>
+</html>
